@@ -7,6 +7,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-atlas}
       PGDATA: /var/lib/postgresql/data/pgdata
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?Definir SEED_ADMIN_PASSWORD en .env}
+      SEED_EDITOR_PASSWORD: ${SEED_EDITOR_PASSWORD:?Definir SEED_EDITOR_PASSWORD en .env}
     ports:
       - "${PORT_POSTGRES:-15433}:5432"
     volumes:

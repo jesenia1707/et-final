@@ -345,8 +345,8 @@ ALTER TABLE public.usuarios ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
 
 INSERT INTO public.roles OVERRIDING SYSTEM VALUE VALUES (1, 'administrador');
 INSERT INTO public.roles OVERRIDING SYSTEM VALUE VALUES (2, 'editor');
-INSERT INTO public.usuarios OVERRIDING SYSTEM VALUE VALUES (1, 'admin', '$2a$10$LZB/KEDihdjTX4rD5FGRq.7sJBJ0FDR.YzzNXb/669ROxDBB0PLum', 'admin@atlasfake.com');
-INSERT INTO public.usuarios OVERRIDING SYSTEM VALUE VALUES (2, 'editor', '$2a$10$L4FO9gKLfWh5aiYXbj3P0OR3qt5dMz8gcrIofynlQTG6I24Vkne6i', 'editor@atlasfake.com');
+-- Los usuarios de demostracion se crean durante la inicializacion (init-db.sh)
+-- usando contrasenas provistas por variables de entorno.
 INSERT INTO public.empresas OVERRIDING SYSTEM VALUE VALUES (1, 'Altavia', 'Avenida Macul 4660, Macul, Santiago', '1234567890', 'altavia@atlasfake.com');
 
 INSERT INTO public.clientes OVERRIDING SYSTEM VALUE VALUES (1,'María González','maria.gonzalez@biotec.cl',
@@ -354,10 +354,8 @@ INSERT INTO public.clientes OVERRIDING SYSTEM VALUE VALUES (1,'María González'
 INSERT INTO public.clientes OVERRIDING SYSTEM VALUE VALUES (2,'Pedro Morales','pedro.morales@constructoraandes.cl','998877665','Av. Apoquindo 4500, Las Condes, Santiago',true,'18933456-2','Constructora Andes','Construcción y Obras Civiles','Laura Fernández','Directora de Administración','laura.fernandez@constructoraandes.cl','934567890','Apoderada','Av. Apoquindo','4500','Las Condes','Region Metropolitana','https://www.constructoraandes.cl','998877665','Banco BCI','4567891230','Constructora Andes Ltda.','transferencia','10','CLP',1);
   
 INSERT INTO public.contratos OVERRIDING SYSTEM VALUE VALUES (1, 1, 'Contrato de Servicios', 'Contrato de servicios de Biotec Solutions', '2026-01-01', '2026-12-31', '', '', false);
-INSERT INTO public.contratos OVERRIDING SYSTEM VALUE VALUES (2, 2, 'Contrato de Servicios', 'Contrato de servicios de Construcción y Obras Civiles', '2026-01-01', '2026-12-31', '', '', false);
-
-INSERT INTO public.empresa_usuarios OVERRIDING SYSTEM VALUE VALUES (1, 1, 1, 1);
-INSERT INTO public.empresa_usuarios OVERRIDING SYSTEM VALUE VALUES (2, 1, 2, 2);
+INSERT INTO public.contratos OVERRIDING SYSTEM VALUE VALUES (2, 2, 'Contrato de Servicios', 'Contrato de servicios de Construcci��n y Obras Civiles', '2026-01-01', '2026-12-31', '', '', false);
+-- Los vinculos empresa_usuarios de los usuarios de demostracion se crean en init-db.sh.
 --
 -- TOC entry 3092 (class 0 OID 0)
 -- Dependencies: 210
@@ -400,7 +398,7 @@ SELECT pg_catalog.setval('public.documentos_contrato_id_seq', 1, true);
 -- Name: empresa_usuarios_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.empresa_usuarios_id_seq', 2, true);
+SELECT pg_catalog.setval('public.empresa_usuarios_id_seq', 1, false);
 
 
 --
@@ -427,7 +425,7 @@ SELECT pg_catalog.setval('public.roles_id_seq', 2, true);
 -- Name: usuarios_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.usuarios_id_seq', 2, true);
+SELECT pg_catalog.setval('public.usuarios_id_seq', 1, false);
 
 
 --

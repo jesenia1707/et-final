@@ -1,6 +1,6 @@
-# Atlas
+﻿# Atlas
 
-API en Node.js (Express) con PostgreSQL. Intencionalmente vulnerable para fines académicos.
+API en Node.js (Express) con PostgreSQL.
 
 ## Requisitos
 - Node.js 18+
@@ -34,7 +34,7 @@ npm run start
  - OpenAPI JSON: `http://localhost:4000/openapi.json`
 
 ## Autenticación
-- `POST /autenticacion/login` body `{ "nombre_usuario": "admin", "password": "admin" }`
+- `POST /autenticacion/login` body `{ "nombre_usuario": "<usuario>", "password": "<contraseña>" }`
 - Respuesta: `{ token }`
 - El token JWT incluye: `usuarioId`, `nombreUsuario`, `empresaUsuarioId`, `empresaId`
 
@@ -106,8 +106,7 @@ npm run start
 
 ## Notas
 - Los documentos de contratos se almacenan en DB (`documentos_contrato.document`) y se sirven desde `GET /contratos/:id/file`.
-- Contraseñas en texto plano a propósito (campo `contrasena_hash` no usa hash real).
-- Sin mitigaciones de seguridad (XSS/SQLi, etc.).
+- Las contraseñas se almacenan como hash bcrypt (`contrasena_hash`).
 - La mayoría de los endpoints requieren autenticación mediante token Bearer en el header `Authorization`.
 - Los endpoints filtran datos por empresa según el `empresaId` contenido en el token JWT.
 - Todos los errores retornan formato: `{ error: "mensaje", glosa: "detalle del error" }`.
