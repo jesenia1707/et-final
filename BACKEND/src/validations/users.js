@@ -32,6 +32,11 @@ const updateUserSchema = yup.object().shape({
     .email("El correo debe tener un formato válido")
     .max(255, "El correo no puede exceder 255 caracteres")
     .optional(),
+  rol_id: yup
+    .number()
+    .integer("El ID del rol debe ser un número entero")
+    .positive("El ID del rol debe ser positivo")
+    .optional(),
 }).test(
   "at-least-one-field",
   "Debe proporcionar al menos un campo para actualizar",

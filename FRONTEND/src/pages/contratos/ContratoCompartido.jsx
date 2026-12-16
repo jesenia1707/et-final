@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { useParams } from "react-router-dom";
 import {
   Card,
   CardContent,
@@ -21,12 +21,11 @@ import { toast } from "sonner";
 
 export default function ContratoCompartido() {
   const { token } = useParams();
-  const navigate = useNavigate();
-  const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:4451";
 
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [verified, setVerified] = useState(false);
+  const [sessionToken, setSessionToken] = useState("");
   const [contrato, setContrato] = useState(null);
   const [files, setFiles] = useState([]);
   const [error, setError] = useState("");
@@ -42,18 +41,16 @@ export default function ContratoCompartido() {
     setError("");
 
     try {
-      // Verificar contraseña y obtener información del contrato
       const { data } = await api.post(`/public/contratos/${token}/verify`, {
         password,
       });
       setContrato(data);
+      setSessionToken(data.sessionToken);
       setVerified(true);
 
-      // Cargar archivos
       const filesResponse = await api.get(
-        `/public/contratos/${token}/files?password=${encodeURIComponent(
-          password
-        )}`
+        `/public/contratos/${token}/files`,
+        { headers: { "x-share-session": data.sessionToken } }
       );
       setFiles(filesResponse.data || []);
 
@@ -70,11 +67,23 @@ export default function ContratoCompartido() {
     }
   };
 
-  const handleViewFile = (fileId) => {
-    const url = `${apiUrl}/public/contratos/${token}/file/${fileId}?password=${encodeURIComponent(
-      password
-    )}`;
-    window.open(url, "_blank");
+  const handleViewFile = async (fileId) => {
+    try {
+      const response = await api.get(
+        `/public/contratos/${token}/file/${fileId}`,
+        {
+          responseType: "blob",
+          headers: { "x-share-session": sessionToken },
+        }
+      );
+      const url = window.URL.createObjectURL(
+        new Blob([response.data], { type: "application/pdf" })
+      );
+      window.open(url, "_blank", "noopener,noreferrer");
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 60000);
+    } catch {
+      toast.error("No fue posible abrir el documento");
+    }
   };
 
   if (!verified) {

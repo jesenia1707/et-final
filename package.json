@@ -8,7 +8,10 @@
     "install-frontend": "cd FRONTEND && npm install",
     "start-backend": "cd BACKEND && npm run start",
     "start-frontend": "cd FRONTEND && npm run dev",
-    "start": "npm run start-backend && npm run start-frontend",
+    "start": "concurrently -n backend,frontend -c cyan,magenta \"npm run start-backend\" \"npm run start-frontend\"",
     "install": "npm run install-backend && npm run install-frontend"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
   }
 }

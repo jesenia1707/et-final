@@ -38,13 +38,15 @@ export default function EmpresaForm() {
       try {
         await api.put(`/empresas/${id}`, values)
         toast.success('Información de la empresa actualizada')
-      } catch (error) {
-        // El error ya se maneja en el interceptor
+      } catch {
+        setLoading(false)
       } finally {
         setLoading(false)
       }
     },
   })
+
+  const { setValues } = formik
 
   useEffect(() => {
     if (!id) return
@@ -57,12 +59,12 @@ export default function EmpresaForm() {
           telefono: data.telefono || '',
           correo: data.correo || ''
         }
-        formik.setValues(empresaData)
-      } catch (error) {
+        setValues(empresaData)
+      } catch {
         toast.error('Error al cargar empresa')
       }
     })()
-  }, [id])
+  }, [id, setValues])
 
   return (
     <Stack spacing={3}>

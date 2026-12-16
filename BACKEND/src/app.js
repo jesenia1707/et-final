@@ -20,7 +20,23 @@ const metricasRoutes = require("./routes/metricas");
 
 const app = express();
 
-app.use(cors());
+const allowedOrigins = (
+  process.env.CORS_ORIGIN || "http://localhost:5173,http://localhost:3351"
+)
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error("Origen no permitido"));
+    },
+  })
+);
 app.use(express.json());
 app.use(morgan("dev"));
 
@@ -48,6 +64,26 @@ app.use("/files/contracts", express.static(uploadsDir));
 
 app.get("/", (req, res) => {
   res.json({ name: "Atlas", status: "ok" });
+});
+
+app.use((err, req, res, next) => {
+  if (err.name === "MulterError") {
+    return res.status(400).json({
+      error: "Error al subir archivo",
+      glosa: err.code === "LIMIT_FILE_SIZE" ? "El archivo excede 10 MB" : err.message,
+    });
+  }
+  if (err.message === "Tipo de archivo no permitido") {
+    return res.status(400).json({
+      error: "Tipo de archivo no permitido",
+      glosa: "Solo se permiten archivos PDF",
+    });
+  }
+  console.error(err);
+  res.status(500).json({
+    error: "Error interno",
+    glosa: "Ocurrió un error inesperado",
+  });
 });
 
 const PORT = process.env.PORT || 3000;

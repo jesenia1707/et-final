@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import { 
   Button, 
@@ -36,11 +36,11 @@ export default function EmpresasList() {
   const navigate = useNavigate()
   const [form, setForm] = useState({ nombre: '', direccion: '', telefono: '', correo: '' })
 
-  const load = async () => {
+  const load = useCallback(async () => {
     const { data } = await api.get('/empresas')
     setItems(data || [])
-  }
-  useEffect(() => { load() }, []) // eslint-disable-line
+  }, [])
+  useEffect(() => { load() }, [load])
 
   const onCreate = async () => {
     if (role !== 'administrador') return

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { api } from "../../lib/api";
+import { api, getAuthenticatedFileUrl } from "../../lib/api";
 import {
   Button,
   Card,
@@ -27,8 +27,6 @@ import { useAuth } from "../../hooks/useAuth";
 import { toast } from "sonner";
 
 export default function ContratoDetalle() {
-  const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:4451";
-
   const { id } = useParams();
   const [item, setItem] = useState(null);
   const [files, setFiles] = useState([]);
@@ -56,6 +54,17 @@ export default function ContratoDetalle() {
     } catch {
       // Si no hay archivos, no es un error crítico
       setFiles([]);
+    }
+  };
+
+  const handleViewFile = async (fileId) => {
+    try {
+      const url = await getAuthenticatedFileUrl(
+        `/contratos/${id}/file/${fileId}`
+      );
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch {
+      toast.error("No fue posible abrir el documento");
     }
   };
 
@@ -236,9 +245,7 @@ export default function ContratoDetalle() {
                       <Button
                         size="small"
                         variant="outlined"
-                        href={`${apiUrl}/contratos/${id}/file/${file.id}`}
-                        target="_blank"
-                        rel="noreferrer"
+                        onClick={() => handleViewFile(file.id)}
                       >
                         Ver
                       </Button>

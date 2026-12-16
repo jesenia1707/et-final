@@ -29,7 +29,7 @@ import DialogContent from "@mui/material/DialogContent";
 import DialogActions from "@mui/material/DialogActions";
 import InputAdornment from "@mui/material/InputAdornment";
 import WarningIcon from "@mui/icons-material/Warning";
-import { api } from "../../lib/api";
+import { api, getAuthenticatedFileUrl } from "../../lib/api";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { useFormik } from "formik";
@@ -258,8 +258,9 @@ export default function ContratoForm() {
   const previewExistingFile = useCallback(
     async (fileId, fileName) => {
       try {
-        const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:4451";
-        const url = `${apiUrl}/contratos/${id}/file/${fileId}`;
+        const url = await getAuthenticatedFileUrl(
+          `/contratos/${id}/file/${fileId}`
+        );
         setPreviewUrl(url);
         setPreviewFileName(fileName || `Archivo ${fileId}`);
         setPreviewOpen(true);

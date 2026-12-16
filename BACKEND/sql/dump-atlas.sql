@@ -345,8 +345,8 @@ ALTER TABLE public.usuarios ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
 
 INSERT INTO public.roles OVERRIDING SYSTEM VALUE VALUES (1, 'administrador');
 INSERT INTO public.roles OVERRIDING SYSTEM VALUE VALUES (2, 'editor');
-INSERT INTO public.usuarios OVERRIDING SYSTEM VALUE VALUES (1, 'admin', 'admin', 'admin@atlasfake.com');
-INSERT INTO public.usuarios OVERRIDING SYSTEM VALUE VALUES (2, 'editor', 'editor', 'editor@atlasfake.com');
+INSERT INTO public.usuarios OVERRIDING SYSTEM VALUE VALUES (1, 'admin', '$2a$10$LZB/KEDihdjTX4rD5FGRq.7sJBJ0FDR.YzzNXb/669ROxDBB0PLum', 'admin@atlasfake.com');
+INSERT INTO public.usuarios OVERRIDING SYSTEM VALUE VALUES (2, 'editor', '$2a$10$L4FO9gKLfWh5aiYXbj3P0OR3qt5dMz8gcrIofynlQTG6I24Vkne6i', 'editor@atlasfake.com');
 INSERT INTO public.empresas OVERRIDING SYSTEM VALUE VALUES (1, 'Altavia', 'Avenida Macul 4660, Macul, Santiago', '1234567890', 'altavia@atlasfake.com');
 
 INSERT INTO public.clientes OVERRIDING SYSTEM VALUE VALUES (1,'María González','maria.gonzalez@biotec.cl',

@@ -15,6 +15,13 @@ export function setAuthToken(token) {
   }
 }
 
+export async function getAuthenticatedFileUrl(path) {
+  const response = await api.get(path, { responseType: "blob" });
+  return window.URL.createObjectURL(
+    new Blob([response.data], { type: "application/pdf" })
+  );
+}
+
 // Interceptor para agregar el token automáticamente a todas las peticiones (excepto login y registro)
 api.interceptors.request.use(
   (config) => {

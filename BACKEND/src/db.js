@@ -1,10 +1,14 @@
+
 const { Pool } = require("pg");
 require("dotenv").config();
 
-const connectionString =
-  process.env.DATABASE_URL ||
-  "postgres://postgres:alone15@localhost:5432/atlas";
+if (!process.env.DATABASE_URL) {
+  throw new Error("DATABASE_URL no está configurada");
+}
 
-const pool = new Pool({ connectionString });
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  connectionTimeoutMillis: 5000,
+});
 
 module.exports = { pool };

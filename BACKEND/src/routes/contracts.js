@@ -1,30 +1,51 @@
-const path = require("path");
-const fs = require("fs");
 const express = require("express");
-const multer = require("multer");
-const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
 const { pool } = require("../db");
 const validate = require("../middleware/validate");
-const { createContractSchema, updateContractSchema } = require("../validations/contracts");
+const upload = require("../middleware/upload");
+const {
+  verificarToken,
+  verificarEmpresa,
+  soloAdministrador,
+  hashPassword,
+} = require("../middleware/verificarToken");
+const {
+  createContractSchema,
+  updateContractSchema,
+} = require("../validations/contracts");
 
 const router = express.Router();
-const JWT_SECRET = process.env.JWT_SECRET || "inseguro";
-const storage = multer.memoryStorage();
-const upload = multer({ storage, limits: { fileSize: 10 * 1024 * 1024 } }); // 10MB por archivo
 
-function getUserFromAuthHeader(req) {
-  const auth = req.headers.authorization || "";
-  if (!auth.startsWith("Bearer ")) return null;
-  try {
-    const token = auth.substring(7);
-    return jwt.verify(token, JWT_SECRET);
-  } catch {
-    return null;
-  }
+router.use(verificarToken, verificarEmpresa);
+
+function pathSafeFilename(filename) {
+  return String(filename).replace(/[\\/\r\n\"\0]/g, "_").slice(0, 180) || "documento";
 }
 
-router.post("/", upload.array("files", 10), validate(createContractSchema), async (req, res) => {
+function fechaLocalISO(fecha) {
+  const anio = fecha.getFullYear();
+  const mes = String(fecha.getMonth() + 1).padStart(2, "0");
+  const dia = String(fecha.getDate()).padStart(2, "0");
+  return `${anio}-${mes}-${dia}`;
+}
+
+async function contratoPerteneceAEmpresa(contratoId, empresaId) {
+  const result = await pool.query(
+    `SELECT c.id, c.cliente_id, c.titulo, c.fecha_inicio, c.fecha_fin
+     FROM contratos c
+     INNER JOIN clientes cl ON cl.id = c.cliente_id
+     WHERE c.id = $1 AND cl.empresa_id = $2`,
+    [contratoId, empresaId]
+  );
+  return result.rows[0] || null;
+}
+
+router.post(
+  "/",
+  soloAdministrador,
+  upload.array("files", 10),
+  validate(createContractSchema),
+  async (req, res) => {
   const {
     cliente_id,
     titulo,
@@ -34,6 +55,17 @@ router.post("/", upload.array("files", 10), validate(createContractSchema), asyn
   } = req.body;
   try {
     const clientIdNum = Number(cliente_id);
+    const clienteCheck = await pool.query(
+      "SELECT id FROM clientes WHERE id = $1 AND empresa_id = $2",
+      [clientIdNum, req.empresaId]
+    );
+    if (clienteCheck.rows.length === 0) {
+      return res.status(404).json({
+        error: "Cliente no encontrado",
+        glosa: "El cliente no existe o no pertenece a tu empresa",
+      });
+    }
+
     const contractInsert = await pool.query(
       "INSERT INTO contratos (cliente_id, titulo, descripcion, fecha_inicio, fecha_fin) VALUES ($1, $2, $3, $4, $5) RETURNING *",
       [clientIdNum, titulo, descripcion, fecha_inicio, fecha_fin]
@@ -54,7 +86,7 @@ router.post("/", upload.array("files", 10), validate(createContractSchema), asyn
     }
 
     const result = contractInsert;
-    const authUser = getUserFromAuthHeader(req);
+    const authUser = req.authUser;
     await pool.query(
       "INSERT INTO auditoria (usuario_id, accion) VALUES ($1, $2)",
       [
@@ -68,22 +100,14 @@ router.post("/", upload.array("files", 10), validate(createContractSchema), asyn
     console.error(err);
     res.status(500).json({
       error: "Error al crear contrato",
-      glosa: err.message || err.toString(),
+      glosa: "Ocurrió un error interno. Inténtalo nuevamente.",
     });
   }
 });
 
 router.get("/", async (req, res) => {
   try {
-    const authUser = getUserFromAuthHeader(req);
-
-    if (!authUser || !authUser.empresaId) {
-      return res.status(401).json({
-        error: "No autorizado",
-        glosa: "Token inválido o sin empresa asociada",
-      });
-    }
-    const empresaId = authUser.empresaId;
+    const empresaId = req.empresaId;
     const result = await pool.query(
       `
       SELECT 
@@ -106,28 +130,20 @@ router.get("/", async (req, res) => {
     console.error(err);
     res.status(500).json({
       error: "Error al listar contratos",
-      glosa: err.message || err.toString(),
+      glosa: "Ocurrió un error interno. Inténtalo nuevamente.",
     });
   }
 });
 
 router.get("/estados", async (req, res) => {
   try {
-    const authUser = getUserFromAuthHeader(req);
-
-    if (!authUser || !authUser.empresaId) {
-      return res.status(401).json({
-        error: "No autorizado",
-        glosa: "Token inválido o sin empresa asociada",
-      });
-    }
-
-    const empresaId = authUser.empresaId;
+    const authUser = req.authUser;
+    const empresaId = req.empresaId;
     const hoy = new Date();
-    const hoyFormateado = hoy.toISOString().split("T")[0]; // YYYY-MM-DD
+    const hoyFormateado = fechaLocalISO(hoy); // YYYY-MM-DD
     const fecha30Dias = new Date(hoy);
     fecha30Dias.setDate(fecha30Dias.getDate() + 30);
-    const fecha30DiasFormateada = fecha30Dias.toISOString().split("T")[0];
+    const fecha30DiasFormateada = fechaLocalISO(fecha30Dias);
 
     const porVencer = await pool.query(
       `SELECT c.id, c.cliente_id, c.titulo, c.descripcion, c.fecha_inicio, c.fecha_fin, c.created_at
@@ -167,37 +183,29 @@ router.get("/estados", async (req, res) => {
     console.error(err);
     res.status(500).json({
       error: "Error al obtener contratos por estado",
-      glosa: err.message || err.toString(),
+      glosa: "Ocurrió un error interno. Inténtalo nuevamente.",
     });
   }
 });
 
 router.get("/dashboard", async (req, res) => {
   try {
-    const authUser = getUserFromAuthHeader(req);
-
-    if (!authUser || !authUser.empresaId) {
-      return res.status(401).json({
-        error: "No autorizado",
-        glosa: "Token inválido o sin empresa asociada",
-      });
-    }
-
-    const empresaId = authUser.empresaId;
+    const authUser = req.authUser;
+    const empresaId = req.empresaId;
     const hoy = new Date();
-    const hoyFormateado = hoy.toISOString().split("T")[0];
+    const hoyFormateado = fechaLocalISO(hoy);
 
     const fecha7Dias = new Date(hoy);
     fecha7Dias.setDate(fecha7Dias.getDate() + 7);
-    const fecha7DiasFormateada = fecha7Dias.toISOString().split("T")[0];
+    const fecha7DiasFormateada = fechaLocalISO(fecha7Dias);
 
     const fecha15Dias = new Date(hoy);
     fecha15Dias.setDate(fecha15Dias.getDate() + 15);
-    const fecha15DiasFormateada = fecha15Dias.toISOString().split("T")[0];
+    const fecha15DiasFormateada = fechaLocalISO(fecha15Dias);
 
     const fecha30Dias = new Date(hoy);
     fecha30Dias.setDate(fecha30Dias.getDate() + 30);
-    const fecha30DiasFormateada = fecha30Dias.toISOString().split("T")[0];
+    const fecha30DiasFormateada = fechaLocalISO(fecha30Dias);
 
     const totalUsuariosResult = await pool.query(
       "SELECT COUNT(*) as total FROM empresa_usuarios WHERE empresa_id = $1",
@@ -255,7 +263,7 @@ router.get("/dashboard", async (req, res) => {
     console.error(err);
     res.status(500).json({
       error: "Error al obtener estadísticas",
-      glosa: err.message || err.toString(),
+      glosa: "Ocurrió un error interno. Inténtalo nuevamente.",
     });
   }
 });
@@ -263,8 +271,11 @@ router.get("/dashboard", async (req, res) => {
 router.get("/:id", async (req, res) => {
   try {
     const result = await pool.query(
-      "SELECT id, cliente_id, titulo, descripcion, fecha_inicio, fecha_fin, created_at FROM contratos WHERE id=$1",
-      [req.params.id]
+      `SELECT c.id, c.cliente_id, c.titulo, c.descripcion, c.fecha_inicio, c.fecha_fin, c.created_at
+       FROM contratos c
+       INNER JOIN clientes cl ON cl.id = c.cliente_id
+       WHERE c.id = $1 AND cl.empresa_id = $2`,
+      [req.params.id, req.empresaId]
     );
     if (result.rows.length === 0)
       return res.status(404).json({ error: "No encontrado" });
@@ -273,27 +284,24 @@ router.get("/:id", async (req, res) => {
     console.error(err);
     res.status(500).json({
       error: "Error al obtener contrato",
-      glosa: err.message || err.toString(),
+      glosa: "Ocurrió un error interno. Inténtalo nuevamente.",
     });
   }
 });
 
-router.put("/:id", upload.array("files", 10), validate(updateContractSchema), async (req, res) => {
+router.put(
+  "/:id",
+  soloAdministrador,
+  upload.array("files", 10),
+  validate(updateContractSchema),
+  async (req, res) => {
   try {
-    const authUser = getUserFromAuthHeader(req);
-
-    if (!authUser || !authUser.empresaId) {
-      return res.status(401).json({
-        error: "No autorizado",
-        glosa: "Token inválido o sin empresa asociada",
-      });
-    }
-
-    const empresaId = authUser.empresaId;
+    const authUser = req.authUser;
+    const empresaId = req.empresaId;
     const contratoId = req.params.id;
 
     const contratoExistente = await pool.query(
-      `SELECT c.id, c.cliente_id, c.titulo
+      `SELECT c.id, c.cliente_id, c.titulo, c.fecha_inicio, c.fecha_fin
        FROM contratos c
        INNER JOIN clientes cl ON cl.id = c.cliente_id
        WHERE c.id = $1 AND cl.empresa_id = $2`,
@@ -309,6 +317,28 @@ router.put("/:id", upload.array("files", 10), validate(updateContractSchema), as
 
     const { cliente_id, titulo, descripcion, fecha_inicio, fecha_fin } =
       req.body;
+
+    if (cliente_id !== undefined) {
+      const clienteCheck = await pool.query(
+        "SELECT id FROM clientes WHERE id = $1 AND empresa_id = $2",
+        [Number(cliente_id), empresaId]
+      );
+      if (clienteCheck.rows.length === 0) {
+        return res.status(404).json({
+          error: "Cliente no encontrado",
+          glosa: "El cliente indicado no existe o no pertenece a tu empresa",
+        });
+      }
+    }
+
+    const fechaInicioFinal = fecha_inicio ?? contratoExistente.rows[0].fecha_inicio;
+    const fechaFinFinal = fecha_fin ?? contratoExistente.rows[0].fecha_fin;
+    if (new Date(fechaFinFinal) <= new Date(fechaInicioFinal)) {
+      return res.status(400).json({
+        error: "Fechas inválidas",
+        glosa: "La fecha de fin debe ser posterior a la fecha de inicio",
+      });
+    }
 
     const updates = [];
     const values = [];
@@ -395,7 +425,7 @@ router.put("/:id", upload.array("files", 10), validate(updateContractSchema), as
     console.error(err);
     res.status(500).json({
       error: "Error al actualizar contrato",
-      glosa: err.message || err.toString(),
+      glosa: "Ocurrió un error interno. Inténtalo nuevamente.",
     });
   }
 });
@@ -403,6 +433,8 @@ router.put("/:id", upload.array("files", 10), validate(updateContractSchema), as
 // Endpoint para listar todos los archivos de un contrato
 router.get("/:id/files", async (req, res) => {
   try {
+    const contrato = await contratoPerteneceAEmpresa(req.params.id, req.empresaId);
+    if (!contrato) return res.status(404).json({ error: "No encontrado" });
     const docs = await pool.query(
       "SELECT id, nombre_archivo, created_at FROM documentos_contrato WHERE contract_id=$1 ORDER BY created_at DESC",
       [req.params.id]
@@ -412,7 +444,7 @@ router.get("/:id/files", async (req, res) => {
     console.error(err);
     res.status(500).json({
       error: "Error al obtener archivos",
-      glosa: err.message || err.toString(),
+      glosa: "Ocurrió un error interno. Inténtalo nuevamente.",
     });
   }
 });
@@ -420,6 +452,8 @@ router.get("/:id/files", async (req, res) => {
 // Endpoint para descargar un archivo específico
 router.get("/:id/file/:fileId", async (req, res) => {
   try {
+    const contrato = await contratoPerteneceAEmpresa(req.params.id, req.empresaId);
+    if (!contrato) return res.status(404).json({ error: "No encontrado" });
     const doc = await pool.query(
       "SELECT document, nombre_archivo FROM documentos_contrato WHERE id=$1 AND contract_id=$2",
       [req.params.fileId, req.params.id]
@@ -427,15 +461,16 @@ router.get("/:id/file/:fileId", async (req, res) => {
     if (doc.rows.length === 0)
       return res.status(404).json({ error: "Documento no encontrado" });
     const buffer = doc.rows[0].document;
-    const nombreArchivo = doc.rows[0].nombre_archivo || "contrato.pdf";
+    const nombreArchivo = pathSafeFilename(doc.rows[0].nombre_archivo || "contrato.pdf");
     res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Content-Disposition", `inline; filename="${nombreArchivo}"`);
     res.send(buffer);
   } catch (err) {
     console.error(err);
     res.status(500).json({
       error: "Error al obtener archivo",
-      glosa: err.message || err.toString(),
+      glosa: "Ocurrió un error interno. Inténtalo nuevamente.",
     });
   }
 });
@@ -443,6 +478,8 @@ router.get("/:id/file/:fileId", async (req, res) => {
 // Endpoint legacy para compatibilidad (devuelve el último archivo)
 router.get("/:id/file", async (req, res) => {
   try {
+    const contrato = await contratoPerteneceAEmpresa(req.params.id, req.empresaId);
+    if (!contrato) return res.status(404).json({ error: "No encontrado" });
     const doc = await pool.query(
       "SELECT document, nombre_archivo FROM documentos_contrato WHERE contract_id=$1 ORDER BY id DESC LIMIT 1",
       [req.params.id]
@@ -450,32 +487,25 @@ router.get("/:id/file", async (req, res) => {
     if (doc.rows.length === 0)
       return res.status(404).json({ error: "Documento no encontrado" });
     const buffer = doc.rows[0].document;
-    const nombreArchivo = doc.rows[0].nombre_archivo || "contrato.pdf";
+    const nombreArchivo = pathSafeFilename(doc.rows[0].nombre_archivo || "contrato.pdf");
     res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Content-Disposition", `inline; filename="${nombreArchivo}"`);
     res.send(buffer);
   } catch (err) {
     console.error(err);
     res.status(500).json({
       error: "Error al obtener archivo",
-      glosa: err.message || err.toString(),
+      glosa: "Ocurrió un error interno. Inténtalo nuevamente.",
     });
   }
 });
 
 // Endpoint para eliminar un archivo específico
-router.delete("/:id/file/:fileId", async (req, res) => {
+router.delete("/:id/file/:fileId", soloAdministrador, async (req, res) => {
   try {
-    const authUser = getUserFromAuthHeader(req);
-
-    if (!authUser || !authUser.empresaId) {
-      return res.status(401).json({
-        error: "No autorizado",
-        glosa: "Token inválido o sin empresa asociada",
-      });
-    }
-
-    const empresaId = authUser.empresaId;
+    const authUser = req.authUser;
+    const empresaId = req.empresaId;
     const contratoId = req.params.id;
     const fileId = req.params.fileId;
 
@@ -526,13 +556,20 @@ router.delete("/:id/file/:fileId", async (req, res) => {
     console.error(err);
     res.status(500).json({
       error: "Error al eliminar archivo",
-      glosa: err.message || err.toString(),
+      glosa: "Ocurrió un error interno. Inténtalo nuevamente.",
     });
   }
 });
 
-router.delete("/:id", async (req, res) => {
+router.delete("/:id", soloAdministrador, async (req, res) => {
   try {
+    const contrato = await contratoPerteneceAEmpresa(req.params.id, req.empresaId);
+    if (!contrato) {
+      return res.status(404).json({
+        error: "No encontrado",
+        glosa: "Contrato no encontrado o no pertenece a tu empresa",
+      });
+    }
     await pool.query("DELETE FROM documentos_contrato WHERE contract_id=$1", [
       req.params.id,
     ]);
@@ -543,7 +580,7 @@ router.delete("/:id", async (req, res) => {
     if (result.rows.length === 0)
       return res.status(404).json({ error: "No encontrado" });
 
-    const authUser = getUserFromAuthHeader(req);
+    const authUser = req.authUser;
     await pool.query(
       "INSERT INTO auditoria (usuario_id, accion) VALUES ($1, $2)",
       [
@@ -557,24 +594,16 @@ router.delete("/:id", async (req, res) => {
     console.error(err);
     res.status(500).json({
       error: "Error al eliminar contrato",
-      glosa: err.message || err.toString(),
+      glosa: "Ocurrió un error interno. Inténtalo nuevamente.",
     });
   }
 });
 
 // Endpoint para generar/compartir enlace con contraseña
-router.post("/:id/share", async (req, res) => {
+router.post("/:id/share", soloAdministrador, async (req, res) => {
   try {
-    const authUser = getUserFromAuthHeader(req);
-
-    if (!authUser || !authUser.empresaId) {
-      return res.status(401).json({
-        error: "No autorizado",
-        glosa: "Token inválido o sin empresa asociada",
-      });
-    }
-
-    const empresaId = authUser.empresaId;
+    const authUser = req.authUser;
+    const empresaId = req.empresaId;
     const contratoId = req.params.id;
     const { password } = req.body;
 
@@ -604,13 +633,11 @@ router.post("/:id/share", async (req, res) => {
     // Generar token único
     const shareToken = crypto.randomBytes(32).toString("hex");
 
-    // Almacenar contraseña (en este sistema vulnerable, se almacena en texto plano)
-    // En producción debería usarse bcrypt
     await pool.query(
       `UPDATE contratos 
        SET share_token = $1, share_password_hash = $2, share_enabled = true
        WHERE id = $3`,
-      [shareToken, password, contratoId]
+      [shareToken, hashPassword(password), contratoId]
     );
 
     await pool.query(
@@ -633,24 +660,16 @@ router.post("/:id/share", async (req, res) => {
     console.error(err);
     res.status(500).json({
       error: "Error al generar enlace compartido",
-      glosa: err.message || err.toString(),
+      glosa: "Ocurrió un error interno. Inténtalo nuevamente.",
     });
   }
 });
 
 // Endpoint para desactivar compartir
-router.delete("/:id/share", async (req, res) => {
+router.delete("/:id/share", soloAdministrador, async (req, res) => {
   try {
-    const authUser = getUserFromAuthHeader(req);
-
-    if (!authUser || !authUser.empresaId) {
-      return res.status(401).json({
-        error: "No autorizado",
-        glosa: "Token inválido o sin empresa asociada",
-      });
-    }
-
-    const empresaId = authUser.empresaId;
+    const authUser = req.authUser;
+    const empresaId = req.empresaId;
     const contratoId = req.params.id;
 
     // Verificar que el contrato pertenece a la empresa del usuario
@@ -689,7 +708,7 @@ router.delete("/:id/share", async (req, res) => {
     console.error(err);
     res.status(500).json({
       error: "Error al desactivar enlace compartido",
-      glosa: err.message || err.toString(),
+      glosa: "Ocurrió un error interno. Inténtalo nuevamente.",
     });
   }
 });
@@ -697,16 +716,8 @@ router.delete("/:id/share", async (req, res) => {
 // Endpoint para obtener información del enlace compartido (solo para el dueño)
 router.get("/:id/share", async (req, res) => {
   try {
-    const authUser = getUserFromAuthHeader(req);
-
-    if (!authUser || !authUser.empresaId) {
-      return res.status(401).json({
-        error: "No autorizado",
-        glosa: "Token inválido o sin empresa asociada",
-      });
-    }
-
-    const empresaId = authUser.empresaId;
+    const authUser = req.authUser;
+    const empresaId = req.empresaId;
     const contratoId = req.params.id;
 
     // Verificar que el contrato pertenece a la empresa del usuario
@@ -740,7 +751,7 @@ router.get("/:id/share", async (req, res) => {
     console.error(err);
     res.status(500).json({
       error: "Error al obtener información de compartir",
-      glosa: err.message || err.toString(),
+      glosa: "Ocurrió un error interno. Inténtalo nuevamente.",
     });
   }
 });
